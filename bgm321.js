@@ -33,6 +33,8 @@ function mk(){
   if(!noCors){try{au.crossOrigin="anonymous";}catch(e){}}
   try{au.playsInline=true;au.setAttribute("playsinline","");}catch(e){}
   au.addEventListener("ended",onEnded);
+  /* xg1221：切到別的 App 時被系統中斷（非我們自己暫停）就自動接回 */
+  au.addEventListener("pause",function(){ if(!document.hidden||au.ended) return; var t0=au.src; setTimeout(function(){ try{ if(au&&au.src===t0&&au.paused&&!au.ended&&((cfg.on&&reading())||previewing)){ if(ctx&&ctx.state!=="running") ctx.resume(); var p=au.play(); if(p&&p.catch) p.catch(function(){}); } }catch(e){} },400); });
   au.addEventListener("timeupdate",function(){ if(Date.now()-lastSave>4000){ lastSave=Date.now(); cfg.t=au.currentTime||0; save(); } });
   au.addEventListener("error",function(){
     /* 跨網域載入失敗：改用一般方式播（此時 iPhone 沒有音量控制） */
@@ -48,6 +50,7 @@ function ensureGraph(inGesture){
     ctx=new AC(); var src=ctx.createMediaElementSource(au);
     gain=ctx.createGain(); gain.gain.value=cfg.vol; src.connect(gain); gain.connect(ctx.destination);
     try{ctx.resume();}catch(e){}
+    try{ ctx.onstatechange=function(){ if(ctx&&ctx.state!=="running"&&au&&!au.paused){ try{ctx.resume();}catch(e){} } }; }catch(e){}
     document.addEventListener("visibilitychange",function(){ try{ if(ctx&&ctx.state!=="running"&&!au.paused) ctx.resume(); }catch(e){} });
   }catch(e){ ctx=null; gain=null; }
 }
@@ -117,6 +120,7 @@ function tick(inGesture){
   else { try{ if(au&&!au.paused) pause(); }catch(e){} }
 }
 setInterval(function(){tick(false);fabSync();},500);
+document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible"){ try{ if(ctx&&ctx.state!=="running"&&au&&!au.paused) ctx.resume(); }catch(e){} tick(false); } });
 document.addEventListener("click",function(){ tick(true); },false);
 document.addEventListener("touchend",function(){ tick(true); },false);
 /* ───── 設定面板 ───── */

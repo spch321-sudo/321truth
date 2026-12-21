@@ -1,5 +1,5 @@
 /* 321真理點心 · 主程式（ES5，給 WPS／舊 WebView 也能跑） */
-var APPVER = '2026.1102.164546-ws23-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-ct1110-lg1111-br1119-ad1126-st1205-pn1220-gn1220bc-bg1221f-xg1221';
+var APPVER = '2026.1102.164546-ws23-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-ct1110-lg1111-br1119-ad1126-st1205-pn1220-gn1220bc-bg1221f-xg1221b';
 var SVC = { xz: 'https://xiaozhi-proxy.spch321.workers.dev', tts: 'https://azure-tts.spch321.workers.dev', model: 'claude-sonnet-4-6' };
 var VOICES = { zh: ['zh-TW-YunJheNeural', 'zh-CN-Yunfan:DragonHDLatestNeural', 'zh-CN-Xiaochen:DragonHDLatestNeural'], en: ['en-US-AndrewNeural', 'en-US-AvaNeural', 'en-US-BrianNeural'], zs: ['zh-CN-Yunfan:DragonHDLatestNeural', 'zh-CN-Xiaochen:DragonHDLatestNeural', 'zh-TW-YunJheNeural'] };
 var EPOCH = [2026, 9, 30];
@@ -834,7 +834,17 @@ function ttsPrep(s) {
   x = x.replace(/[「」『』（）()〔〕\[\]《》〈〉*#>`_~|]/g, '').replace(/[—－]{1,2}/g, '，').replace(/321/g, '三二一').replace(/920/g, '九二零').replace(/235/g, '二三五');
   { x = pre321g(x); eachA(TTS_FIX, function (f) { x = x.replace(f[0], f[1]); }); x = x.replace(/[長长掌]子/g, '掌紫'); } return trim(x.replace(/[ \t]{2,}/g, ' '));
 }
-function ttsAudio() { if (!ttsEl) { ttsEl = new Audio(); ttsEl.preload = 'auto'; try { ttsEl.setAttribute('playsinline', ''); } catch (e) { } } return ttsEl; }
+function ttsAudio() {
+  if (!ttsEl) {
+    ttsEl = new Audio(); ttsEl.preload = 'auto'; try { ttsEl.setAttribute('playsinline', ''); } catch (e) { }
+    ttsEl.addEventListener('play', function () { msState('playing'); });
+    ttsEl.addEventListener('pause', function () {
+      if (!spk || !spk.on || spk.abort || spk.native || !document.hidden || ttsEl.ended) return;
+      var i0 = spk.idx, s0 = ttsEl.src; setTimeout(function () { if (spk.on && !spk.abort && spk.idx === i0 && ttsEl.src === s0 && ttsEl.paused && !ttsEl.ended) { var p = ttsEl.play(); if (p && p['catch']) p['catch'](function () { }); } }, 400);
+    });
+  }
+  return ttsEl;
+}
 function ttsUnlock() { if (ttsUnlocked) return; try { var a = ttsAudio(); a.src = SILENT_WAV; var p = a.play(); if (p && p.then) p.then(function () { ttsUnlocked = true; }, function () { }); else ttsUnlocked = true; } catch (e) { } }
 /* 朗讀升級：音檔本機快取（Cache Storage「tts-audio-ts321」，不以 ts321- 開頭，免得被換版清掉）、雲端失敗快速回復（quick 6 秒×2；一般 15 秒×3；失敗後 20 秒內改裝置語音） */
 var TTS_CACHE = 'tts-audio-ts321', TTS_CACHE_MAX = 300, ttsDownUntil = 0;
@@ -903,6 +913,18 @@ function mediaSession(title) {
     }
   } catch (e) { }
 }
+/* xg1221：切到別的 App／被來電或系統中斷時，朗讀自動接回；鎖屏控制列顯示正確的播放狀態 */
+function msState(st) { try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = st; } catch (e) { } }
+function ttsResumeBg() {
+  if (!spk || !spk.on || spk.abort) return;
+  try {
+    if (spk.native) { if ('speechSynthesis' in window && speechSynthesis.paused) speechSynthesis.resume(); return; }
+    if (spk.bgWait !== undefined) { var w = spk.bgWait; delete spk.bgWait; spk.bgTry = 0; ttsPlayFrom(w); return; }
+    if (ttsEl && ttsEl.paused && !ttsEl.ended && ttsEl.src && ttsEl.src !== location.href) { var p = ttsEl.play(); if (p && p['catch']) p['catch'](function () { }); }
+  } catch (e) { }
+}
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ttsResumeBg(); });
+window.addEventListener('pageshow', ttsResumeBg); window.addEventListener('focus', ttsResumeBg);
 /* 跨進新段落時，先用自然口吻帶一句（「接下來是〈想〉」「如果想更多一點…」），再唸內文 */
 function secOf(e) { var n = e; while (n && n !== document) { if (n.className && /(^|\s)sec(\s|$)/.test(String(n.className))) return n; n = n.parentNode; } return null; }
 function secLead(sec) {
@@ -958,7 +980,12 @@ function ttsPlayFrom(i) {
     a.onended = function () { a.ontimeupdate = null; ttsWdClear(); if (spk.on && !spk.abort) ttsPlayFrom(i + 1); };
     a.onerror = function () { ttsWdClear(); if (spk.on && !spk.abort) ttsNativeFrom(i); };
     ttsWdArm(i, ttsWdGuess(spk.items[i].text));
-    var p = a.play(); if (p && p['catch']) p['catch'](function () { ttsWdClear(); if (spk.on && !spk.abort) ttsNativeFrom(i); });
+    var p = a.play(); if (p && p['catch']) p['catch'](function () {
+      /* xg1221：在背景（切到別的 App）被系統拒絕播放時，裝置語音在背景是啞的，不能直接改用；先重試幾次，仍不行就停在這一段，回前景自動接著唸 */
+      ttsWdClear(); if (!spk.on || spk.abort) return;
+      if (document.hidden) { spk.bgTry = (spk.idx === i ? (spk.bgTry || 0) : 0) + 1; if (spk.bgTry <= 4) { setTimeout(function () { if (spk.on && !spk.abort && spk.idx === i) ttsPlayFrom(i); }, 500 * spk.bgTry); } else spk.bgWait = i; return; }
+      ttsNativeFrom(i);
+    });
   };
   if (spk.cache[i] === undefined) ttsPrefetch(i, go2); else if (spk.cache[i] === 0) { var w = setInterval(function () { if (spk.cache[i] !== 0 || !spk.on) { clearInterval(w); go2(); } }, 120); } else go2();
 }
@@ -1009,6 +1036,7 @@ function speakText(text, key, onEnd) {
 function speak(text, title) { speakText(text, 'x'); }
 function paintSay() { eachA(qa('[data-act="msgtts"]'), function (b) { var on = sayKey === 'm' + b.getAttribute('data-i'); b.className = 'msg-act' + (on ? ' on' : ''); b.innerHTML = on ? '⏸' : '🔊'; }); }
 function stopAll() {
+  msState('none');
   ttsWdClear(); ttsSleepClear(); spk.on = false; spk.abort = true; sayKey = null; try { if (ttsEl) { ttsEl.pause(); } } catch (e) { }
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { } raClear(); ttsBtnState(''); paintSay(); keepAwake(false); drawSpk();
 }
