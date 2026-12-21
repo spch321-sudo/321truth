@@ -1,5 +1,5 @@
 /* 321真理點心 · 主程式（ES5，給 WPS／舊 WebView 也能跑） */
-var APPVER = '2026.1102.164546-ws23-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-ct1110-lg1111-br1119-ad1126-st1205-pn1220-gn1220bc-bg1221f-xg1221b';
+var APPVER = '2026.1102.164546-ws23-xz1103-au1103-xzm1103-rf1105-cs1109-ub1109-nv1109-ct1110-lg1111-br1119-ad1126-st1205-pn1220-gn1220bc-bg1221f-xg1221c';
 var SVC = { xz: 'https://xiaozhi-proxy.spch321.workers.dev', tts: 'https://azure-tts.spch321.workers.dev', model: 'claude-sonnet-4-6' };
 var VOICES = { zh: ['zh-TW-YunJheNeural', 'zh-CN-Yunfan:DragonHDLatestNeural', 'zh-CN-Xiaochen:DragonHDLatestNeural'], en: ['en-US-AndrewNeural', 'en-US-AvaNeural', 'en-US-BrianNeural'], zs: ['zh-CN-Yunfan:DragonHDLatestNeural', 'zh-CN-Xiaochen:DragonHDLatestNeural', 'zh-TW-YunJheNeural'] };
 var EPOCH = [2026, 9, 30];
@@ -838,6 +838,7 @@ function ttsAudio() {
   if (!ttsEl) {
     ttsEl = new Audio(); ttsEl.preload = 'auto'; try { ttsEl.setAttribute('playsinline', ''); } catch (e) { }
     ttsEl.addEventListener('play', function () { msState('playing'); });
+    ttsEl.addEventListener('playing', function () { if (spk && spk.on) spk.started = true; });
     ttsEl.addEventListener('pause', function () {
       if (!spk || !spk.on || spk.abort || spk.native || !document.hidden || ttsEl.ended) return;
       var i0 = spk.idx, s0 = ttsEl.src; setTimeout(function () { if (spk.on && !spk.abort && spk.idx === i0 && ttsEl.src === s0 && ttsEl.paused && !ttsEl.ended) { var p = ttsEl.play(); if (p && p['catch']) p['catch'](function () { }); } }, 400);
@@ -871,7 +872,7 @@ function ttsFetch(text, cb, quick) {
   ttsCacheGet(key, function (buf) {
     if (buf) { cb(URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }))); return; }
     if (Date.now() < ttsDownUntil) { ttsLastErr = 'cloud paused'; cb(null); return; }
-    var max = quick ? 2 : 3, tmo = quick ? 6000 : 15000;
+    var max = quick ? 2 : 3, tmo = quick ? 10000 : 15000;      /* xg1221c：第一段逾時由 6 秒放寬到 10 秒（背景音樂同時下載時常被擠到逾時而改用裝置語音） */
     (function net(tries) {
       ajax('POST', SVC.tts, { voice: vn, rate: ra, sil: 140, silc: 140, sile: 260, text: text }, 'arraybuffer', function (st, b) {
         if (st === 200 && b && b.byteLength > 128) { ttsDownUntil = 0; ttsCachePut(key, b); cb(URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' }))); return; }
@@ -961,7 +962,7 @@ function ttsBtnState(st) { eachA(qa('.ttsb'), function (b) { b.setAttribute('dat
 function ttsPage(root, fromTop, title, startEl) {
   if (spk.on) { stopAll(); return; } ttsUnlock();
   var items = buildQueue(root || hlRoot(), fromTop, startEl); if (!items.length) return;
-  spk = { on: true, items: items, idx: 0, cache: {}, native: false, abort: false, title: title || '' }; ttsBtnState('loading'); keepAwake(true); mediaSession(title); ttsPlayFrom(0);
+  spk = { on: true, items: items, idx: 0, cache: {}, native: false, abort: false, started: false, title: title || '' }; ttsBtnState('loading'); keepAwake(true); mediaSession(title); ttsPlayFrom(0);
 }
 /* ct1110：段落的 🔊 從這一段開始一路讀到整篇結束（不必每段再點） */
 function ttsSec(btn) { var sec = btn; while (sec && !(sec.className && String(sec.className).indexOf('sec') >= 0)) sec = sec.parentNode; ttsPage(hlRoot(), true, (window.LCUR && LCUR.title) || '', sec || null); }
@@ -992,7 +993,7 @@ function ttsPlayFrom(i) {
 function nativeLang() { return isEN() ? 'en-US' : (isZS() ? 'zh-CN' : 'zh-TW'); }
 function ttsNativeFrom(i) {
   if (!('speechSynthesis' in window)) { toast(T('ttsErr')); stopAll(); return; }
-  spk.native = true; if (S.set.human && !spk.toasted) { spk.toasted = true; toast(T('ttsFallback') + (ttsLastErr ? '（' + ttsLastErr + '）' : '')); }
+  spk.native = true; spk.started = true; if (S.set.human && !spk.toasted) { spk.toasted = true; toast(T('ttsFallback') + (ttsLastErr ? '（' + ttsLastErr + '）' : '')); }
   if (!spk.on || spk.abort || i >= spk.items.length) { stopAll(); return; }
   spk.idx = i; spk.items[i].at = -1; raSeg(spk.items[i], 0); ttsBtnState('playing');
   var say = ttsPrep(spk.items[i].text), u = new SpeechSynthesisUtterance(say); u.lang = nativeLang(); u.rate = .95 + S.set.rate * .05;

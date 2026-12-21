@@ -99,7 +99,7 @@ function reading(){
     if(typeof SPK!=="undefined"&&SPK&&typeof SPK.on==="boolean"&&("pause" in SPK)&&!(typeof spk!=="undefined"&&spk&&spk.items)) return !!(SPK.on&&!SPK.pause);   /* 講義舊引擎 */
     var sp=(typeof spk!=="undefined")?spk:window.spk; if(!sp) return false;
     if(sp.active!==undefined) return !!(sp.active&&!sp.paused&&/^(lesson|book)/.test(String(sp.curId||"")));   /* 晨讀321 型 */
-    return !!(sp.on&&!sp.paused&&!sp.abort);                                                                 /* 互動聖經／講義型 */
+    return !!(sp.on&&!sp.paused&&!sp.abort&&sp.started!==false);   /* xg1221c：真理點心等第一段朗讀開始出聲後才放音樂，免得兩邊搶頻寬、朗讀逾時 */                                                                 /* 互動聖經／講義型 */
   }catch(e){ return false; }
 }
 /* 沒有自己的設定入口的 App：朗讀中浮出一顆 🎵 小按鈕 */
